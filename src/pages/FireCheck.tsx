@@ -355,12 +355,8 @@ export default function FireCheck() {
           }), "fire-check", "ตรวจถังดับเพลิง");
           toast.success("ส่งออก Excel สำเร็จ");
         }}>Excel</Button>
-        <Button size="sm" className="rounded-2xl h-10 gap-1.5 border border-white/30 bg-gradient-to-r from-blue-600 to-cyan-500 font-bold text-white shadow-md hover:brightness-110" onClick={() => {
-          if (!showForm) setShowForm(true);
-          if (showForm && locationId) setShowForm(false);
-          else setScannerOpen(true);
-        }}>
-          <QrCode className="h-4 w-4" /> {showForm && locationId ? "ซ่อน" : showForm ? "สแกน QR อีกครั้ง" : "+ สแกน QR ตรวจ"}
+        <Button size="sm" className="rounded-2xl h-10 gap-1.5 border border-white/30 bg-gradient-to-r from-blue-600 to-cyan-500 font-bold text-white shadow-md hover:brightness-110" onClick={() => setScannerOpen(true)}>
+          <QrCode className="h-4 w-4" /> สแกน QR ตรวจ
         </Button>
       </PageHeader>
 
@@ -371,6 +367,9 @@ export default function FireCheck() {
           return false;
         }
         setLocationId(loc.id);
+        setInspection({ ...defaultInspection });
+        setNotes("");
+        setShowForm(true);
         toast.success(`เลือกตำแหน่ง: ${loc.name}`);
         return true;
       }} />
@@ -540,8 +539,13 @@ export default function FireCheck() {
       </div>
       {/* ================= สิ้นสุดส่วนปรับปรุง Card ข้อมูล ================= */}
 
-      {showForm && (
-        <div className="space-y-4 animate-slide-up">
+      <Dialog open={showForm} onOpenChange={setShowForm}>
+        <DialogContent className="flex max-h-[90dvh] max-w-2xl flex-col gap-0 overflow-hidden rounded-2xl p-0">
+          <DialogHeader className="shrink-0 border-b px-5 py-4">
+            <DialogTitle>บันทึกผลตรวจถังดับเพลิง</DialogTitle>
+          </DialogHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+          <div className="space-y-4 animate-slide-up">
           {/* Fire extinguisher location */}
           <Card className="border border-border/50 shadow-elevated rounded-2xl">
             <CardContent className="pt-5 space-y-3">
@@ -662,21 +666,21 @@ export default function FireCheck() {
             </CardContent>
           </Card>
 
-          <Card className={`border shadow-elevated rounded-2xl border-2 ${allOkInspection(inspection) ? "border-primary/50" : "border-destructive/50"}`}>
-            <CardContent className="pt-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-base font-bold">ผลตรวจรวม</span>
-                <Badge variant={allOkInspection(inspection) ? "default" : "destructive"} className="rounded-xl">
-                  {allOkInspection(inspection) ? "ปกติทุกรายการ" : `พบปัญหา ${Object.values(inspection).filter(v => !v).length} รายการ`}
-                </Badge>
-              </div>
-              <Button className="w-full h-12 rounded-2xl text-base font-bold" onClick={() => createCheck.mutate()} disabled={createCheck.isPending || !locationId}>
-                {createCheck.isPending ? "กำลังบันทึก..." : "บันทึกผลตรวจ"}
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+          </div>
+          </div>
+          <div className="shrink-0 border-t bg-background px-4 py-3">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <span className="text-sm font-bold">ผลตรวจรวม</span>
+              <Badge variant={allOkInspection(inspection) ? "default" : "destructive"} className="rounded-xl">
+                {allOkInspection(inspection) ? "ปกติทุกรายการ" : `พบปัญหา ${Object.values(inspection).filter(v => !v).length} รายการ`}
+              </Badge>
+            </div>
+            <Button className="h-12 w-full rounded-2xl text-base font-bold" onClick={() => createCheck.mutate()} disabled={createCheck.isPending || !locationId}>
+              {createCheck.isPending ? "กำลังบันทึก..." : "บันทึกผลตรวจ"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Card className="border border-border/50 shadow-card rounded-2xl">
         <CardContent className="p-4 space-y-2">
