@@ -63,7 +63,7 @@ const ACTION_GROUPS: { group: string; items: { key: string; label: string; icon:
   {
     group: "งานสิ่งแวดล้อม / 5ส.",
     items: [
-      { key: "action:waste-record", label: "บันทึกข้อมูลขยะ", icon: "🗑️" },
+      { key: "action:waste-record", label: "บันทึก/แก้ไขข้อมูลขยะ", icon: "🗑️" },
       { key: "action:infectious-waste-record", label: "บันทึกขยะติดเชื้อ", icon: "☣️" },
       { key: "action:5s-audit-create", label: "บันทึกตรวจ 5ส.", icon: "✅" },
       { key: "action:env-round-create", label: "บันทึกตรวจ ENV Round", icon: "🌿" },

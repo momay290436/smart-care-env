@@ -21,6 +21,7 @@ import PageHeader from "@/components/PageHeader";
 import { Plus, Download, Pencil, Trash2, CalendarIcon } from "lucide-react";
 import * as XLSX from "xlsx";
 import { mergeInfectiousWasteRecordsWithLogs, subscribeToWasteDataChanges, syncInfectiousWasteAggregateToWasteLogs } from "@/lib/infectiousWasteSync";
+import { canEditWasteLogEntry } from "@/lib/wasteRecordPermissions";
 
 const DEFAULT_WASTE_TYPES: Record<string, { label: string; color: string; chartColor: string }> = {
   general: { label: "ขยะทั่วไป", color: "bg-blue-100 text-blue-900 border-blue-200", chartColor: "#3b82f6" },
@@ -56,6 +57,19 @@ const CANONICAL_COLORS: Record<string, { color: string; chartColor: string }> = 
 export default function WasteLog() {
   const { user, profile, isAdmin } = useAuth();
   const queryClient = useQueryClient();
+  const { data: wastePermissions = [] } = useQuery({
+    queryKey: ["waste-log-permissions", user?.id],
+    enabled: !!user?.id,
+    queryFn: async () => {
+      if (!user?.id) return [];
+      const { data, error } = await supabase
+        .from("page_permissions")
+        .select("page_key")
+        .eq("user_id", user.id);
+      if (error) throw error;
+      return (data || []).map((permission) => permission.page_key);
+    },
+  });
   const [typesMap, setTypesMap] = useState<Record<string, { label: string; color: string; chartColor: string }>>(DEFAULT_WASTE_TYPES);
   const [manageDeptsOpen, setManageDeptsOpen] = useState(false);
   const [deptEditName, setDeptEditName] = useState("");
@@ -935,7 +949,7 @@ export default function WasteLog() {
                           <td className="p-4 text-xs text-slate-500">{log.recorded_by_name || "ระบบ"}</td>
                           <td className="p-4 text-center">
                             <div className="flex justify-center gap-1">
-                              {isAdmin && (
+                              {canEditWasteLogEntry(isAdmin, wastePermissions, normalizeWasteType(log.waste_type) === "infectious") && (
                                 <Button variant="ghost" size="icon" className="h-8 w-8 text-amber-500 hover:text-amber-600 hover:bg-amber-50 rounded-xl" onClick={() => handleEditLog(log)}>
                                   <Pencil className="h-4 w-4" />
                                 </Button>
