@@ -38,20 +38,12 @@ function workRatio(name?: string | null, type?: string | null) {
 
 const fmtMinutes = (m?: number) => {
   if (m === undefined || m === null || isNaN(m)) return "-";
-  const h = Math.floor(m / 60);
-  const mm = Math.round(m % 60);
-  return `${h.toLocaleString()} ชม. ${mm} นาที`;
+  const totalMinutes = Math.round(m);
+  const h = Math.floor(totalMinutes / 60);
+  const mm = totalMinutes % 60;
+  if (h === 0) return `${mm} นาที`;
+  return `${h.toLocaleString()} ชั่วโมง ${mm} นาที`;
 };
-
-const fmtPumpHours = (m?: number) => {
-  if (m === undefined || m === null || isNaN(m)) return "-";
-  return `${(m / 60).toFixed(2)} ชม.`;
-};
-
-const formatWorkDuration = (log: any, minutes?: number) =>
-  isWastewaterOrSumpPump(log.pump_machines?.name, log.pump_machines?.machine_type)
-    ? fmtPumpHours(minutes)
-    : fmtMinutes(minutes);
 
 function findPumpByQr(machines: Array<{ id: string; name: string; qr_code_data: string | null }>, text: string) {
   const value = text.trim();
@@ -404,14 +396,14 @@ export default function PumpMeters() {
       seenPdf.add(k);
       const g = dailyTotals.get(k);
       const totalCell = first
-        ? `<td rowspan="${spanPdf.get(k) || 1}"><b>${g && g.hasValue ? formatWorkDuration(r, g.total) : "-"}</b></td>`
+        ? `<td rowspan="${spanPdf.get(k) || 1}"><b>${g && g.hasValue ? fmtMinutes(g.total) : "-"}</b></td>`
         : "";
       return `<tr>
       <td>${i + 1}</td>
       <td>${new Date(r.record_date).toLocaleDateString("th-TH", { dateStyle: "short" })}</td>
       <td>${String(r.record_time).slice(0, 5)}</td>
       <td>${Number(r.meter_reading).toLocaleString()}</td>
-      <td>${formatWorkDuration(r, workMinutes.get(r.id))}</td>
+      <td>${fmtMinutes(workMinutes.get(r.id))}</td>
       ${totalCell}
       <td>${r.recorder_name || "-"}</td>
       <td>${r.notes || ""}</td>
@@ -547,13 +539,13 @@ export default function PumpMeters() {
                   <TableCell className="text-xs text-slate-600">{String(l.record_time).slice(0, 5)}</TableCell>
                   <TableCell className="text-xs font-semibold text-slate-800 whitespace-nowrap">{l.pump_machines?.name || "-"}</TableCell>
                   <TableCell className="text-xs text-right font-medium text-slate-700">{Number(l.meter_reading).toLocaleString()}</TableCell>
-                  <TableCell className="text-xs text-right font-bold text-teal-600 bg-teal-50/30 whitespace-nowrap">{formatWorkDuration(l, workMinutes.get(l.id))}</TableCell>
+                  <TableCell className="text-xs text-right font-bold text-teal-600 bg-teal-50/30 whitespace-nowrap">{fmtMinutes(workMinutes.get(l.id))}</TableCell>
                   {groupInfo[i]?.first && (
                     <TableCell
                       rowSpan={groupInfo[i].span}
                       className="text-center align-middle bg-indigo-50/60 border-l border-r border-indigo-100"
                     >
-                      <div className="text-sm font-extrabold text-indigo-700 whitespace-nowrap">{groupInfo[i].hasValue ? formatWorkDuration(l, groupInfo[i].total) : "-"}</div>
+                      <div className="text-sm font-extrabold text-indigo-700 whitespace-nowrap">{groupInfo[i].hasValue ? fmtMinutes(groupInfo[i].total) : "-"}</div>
                       <div className="text-[10px] text-indigo-500 whitespace-nowrap">รวม {groupInfo[i].count} รอบ</div>
                     </TableCell>
                   )}
@@ -650,7 +642,7 @@ export default function PumpMeters() {
             )}
             <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-100 text-sm font-bold text-indigo-700 flex items-center justify-between gap-2">
               <span>ผลรวมชั่วโมงการทำงานของวันนี้</span>
-              <span>{formDayTotal.toLocaleString()} ชม.</span>
+              <span>{fmtMinutes(formDayTotal * 60)}</span>
             </div>
 
             <div className="space-y-1">
