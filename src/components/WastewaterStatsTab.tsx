@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { format, subDays } from "date-fns";
 import { Download, Plus, Trash2, BarChart3, Pencil } from "lucide-react";
 import * as XLSX from "xlsx";
+import { getWaterMeterDailyTotalForEdit } from "@/lib/waterMeterDailyTotal";
 
 interface DialogProps {
   open: boolean;
@@ -72,7 +73,7 @@ export function WastewaterStatsDialog({ open, onOpenChange }: DialogProps) {
             .in("check_date", [today, yesterday])
             .order("created_at", { ascending: false }),
           (supabase as any).from("water_meter_records")
-            .select("record_date, daily_total, usage_amount")
+            .select("record_date, daily_total, daily_total_override, usage_amount")
             .eq("record_date", today),
         ]);
 
@@ -86,17 +87,14 @@ export function WastewaterStatsDialog({ open, onOpenChange }: DialogProps) {
         const electricity = todayMeter !== null && prevMeter !== null ? Math.max(0, todayMeter - prevMeter) : null;
 
         const rows = (meters || []) as any[];
-        const dailyTotal = rows.reduce((max, r) => {
-          const v = r.daily_total != null ? Number(r.daily_total) : null;
-          return v != null && v > max ? v : max;
-        }, 0) || rows.reduce((s, r) => s + Number(r.usage_amount || 0), 0);
+        const dailyTotal = rows.length > 0 ? getWaterMeterDailyTotalForEdit(rows) : null;
 
         if (cancelled) return;
         setForm((f: any) => ({
           ...f,
           electricity_usage: electricity != null ? String(electricity) : f.electricity_usage,
-          water_usage: dailyTotal ? String(dailyTotal) : f.water_usage,
-          wastewater_volume: dailyTotal ? String(Math.round(dailyTotal * 0.8 * 100) / 100) : f.wastewater_volume,
+          water_usage: dailyTotal !== null ? String(dailyTotal) : f.water_usage,
+          wastewater_volume: dailyTotal !== null ? String(Math.round(dailyTotal * 0.8 * 100) / 100) : f.wastewater_volume,
         }));
       } finally {
         if (!cancelled) setAutoLoading(false);
