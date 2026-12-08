@@ -20,6 +20,7 @@ import { th } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { exportToExcel } from "@/lib/exportExcel";
+import { getWaterMeterDailyTotalForEdit, resolveWaterMeterDailyTotal } from "@/lib/waterMeterDailyTotal";
 import { createAutoIssue, getIssueSeverity, hasWaterQualityAnomaly } from "@/lib/createAutoIssue";
 import PageHeader from "@/components/PageHeader";
 import { SewageTrashDialog, SewageTrashHistory } from "@/components/SewageTrashTab";
@@ -72,6 +73,9 @@ export default function WaterManagement() {
   const [showSewageTrashDialog, setShowSewageTrashDialog] = useState(false);
   const [showDetailDialog, setShowDetailDialog] = useState(false);
   const [showEditMeterDialog, setShowEditMeterDialog] = useState(false);
+  const [showDailyTotalDialog, setShowDailyTotalDialog] = useState(false);
+  const [editingDailyTotalDate, setEditingDailyTotalDate] = useState("");
+  const [dailyTotalInput, setDailyTotalInput] = useState("");
   const [showEditDisinfectantDialog, setShowEditDisinfectantDialog] = useState(false);
   const [selectedQualityLog, setSelectedQualityLog] = useState<any>(null);
   const [editingMeterRecord, setEditingMeterRecord] = useState<any>(null);
@@ -161,7 +165,7 @@ export default function WaterManagement() {
     queryFn: async () => {
       const { data } = await supabase
         .from("water_meter_records")
-        .select("id, record_date, record_time, shift, meter_reading, usage_amount, daily_total, recorder_name, recorded_by, notes, usage_details, created_at")
+        .select("id, record_date, record_time, shift, meter_reading, usage_amount, daily_total, daily_total_override, recorder_name, recorded_by, notes, usage_details, created_at")
         .order("record_date", { ascending: false })
         .order("record_time", { ascending: false })
         .limit(200);
@@ -332,7 +336,7 @@ export default function WaterManagement() {
 
     groupedFilteredMeter.forEach(([date, dateRecords]) => {
       const sorted = [...dateRecords].sort((a: any, b: any) => a.record_time.localeCompare(b.record_time));
-      const dailyTotal = sorted.reduce((s: number, r: any) => s + Number(r.usage_amount || 0), 0);
+      const dailyTotal = getWaterMeterDailyTotalForEdit(sorted);
       const startRow = rowIdx;
       
       sorted.forEach((r: any) => {
@@ -560,6 +564,29 @@ export default function WaterManagement() {
       setEditMeterForm({ meter_reading: "", usage_amount: "", notes: "", usage_details: "" });
     },
     onError: (e: any) => toast.error(e.message),
+  });
+
+  const updateDailyTotal = useMutation({
+    mutationFn: async () => {
+      const total = Number(dailyTotalInput);
+      if (!editingDailyTotalDate || dailyTotalInput.trim() === "" || !Number.isFinite(total) || total < 0) {
+        throw new Error("กรุณากรอกยอดรวมเป็นตัวเลขตั้งแต่ 0 ขึ้นไป");
+      }
+
+      const { error } = await supabase
+        .from("water_meter_records")
+        .update({ daily_total_override: total })
+        .eq("record_date", editingDailyTotalDate);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("แก้ไขยอดรวมรายวันสำเร็จ");
+      queryClient.invalidateQueries({ queryKey: ["water-meter-all"] });
+      setShowDailyTotalDialog(false);
+      setEditingDailyTotalDate("");
+      setDailyTotalInput("");
+    },
+    onError: (e: any) => toast.error(e.message || "แก้ไขยอดรวมไม่สำเร็จ"),
   });
 
   const deleteMeterRecord = useMutation({
@@ -1142,6 +1169,7 @@ export default function WaterManagement() {
                       <tbody className="bg-white">
                         {groupedFilteredMeter.map(([date, dateRecords]) => {
                           const sortedRecords = [...dateRecords].sort((a: any, b: any) => a.record_time.localeCompare(b.record_time));
+                          const dailyTotal = resolveWaterMeterDailyTotal(sortedRecords);
                           return (
                             sortedRecords.map((r: any, i: number) => (
                               <tr key={r.id} className={i % 2 === 0 ? "bg-white" : "bg-slate-50"}>
@@ -1157,7 +1185,29 @@ export default function WaterManagement() {
                                 <td className="px-4 py-3 text-center text-xs text-slate-600">{r.record_time?.substring(0, 5)}</td>
                                 <td className="px-4 py-3 text-right text-xs font-semibold text-slate-900">{Number(r.meter_reading).toLocaleString()}</td>
                                 <td className="px-4 py-3 text-right text-xs text-slate-700">{Number(r.usage_amount || 0).toLocaleString()}</td>
-                                <td className="px-4 py-3 text-right text-xs text-cyan-700 font-bold">{r.daily_total != null ? Number(r.daily_total).toLocaleString() : "-"}</td>
+                                <td className="px-4 py-3 text-right text-xs text-cyan-700 font-bold">
+                                  {i === sortedRecords.length - 1 ? (
+                                    <div className="inline-flex items-center justify-end gap-1">
+                                      <span>{dailyTotal !== null ? dailyTotal.toLocaleString() : "-"}</span>
+                                      {isAdmin && (
+                                        <Button
+                                          size="sm"
+                                          variant="ghost"
+                                          className="h-7 w-7 p-0 text-blue-600 hover:bg-blue-100"
+                                          aria-label={`แก้ไขยอดรวมรายวัน ${date}`}
+                                          title="แก้ไขยอดรวมรายวัน"
+                                          onClick={() => {
+                                            setEditingDailyTotalDate(date);
+                                            setDailyTotalInput(String(getWaterMeterDailyTotalForEdit(sortedRecords)));
+                                            setShowDailyTotalDialog(true);
+                                          }}
+                                        >
+                                          <Edit className="h-4 w-4" />
+                                        </Button>
+                                      )}
+                                    </div>
+                                  ) : "—"}
+                                </td>
                                 <td className="px-4 py-3 text-center text-xs text-slate-600">{r.recorder_name || "-"}</td>
                                 <td className="px-4 py-3 text-xs text-slate-600">{r.notes || "-"}</td>
                                 <td className="px-4 py-3 text-xs text-slate-600">{r.usage_details || "-"}</td>
@@ -1360,6 +1410,38 @@ export default function WaterManagement() {
             <Button className="w-full h-12 rounded-2xl text-base font-bold" onClick={() => addMeterRecord.mutate()} disabled={addMeterRecord.isPending || !meterReading}>
               {addMeterRecord.isPending ? "กำลังบันทึก..." : "บันทึกข้อมูล"}
             </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showDailyTotalDialog} onOpenChange={setShowDailyTotalDialog}>
+        <DialogContent className="rounded-3xl max-w-md">
+          <DialogHeader>
+            <DialogTitle>แก้ไขยอดรวมมิเตอร์น้ำรายวัน</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="rounded-xl bg-cyan-50 px-3 py-2 text-sm text-cyan-900">
+              วันที่ {editingDailyTotalDate ? format(new Date(`${editingDailyTotalDate}T00:00:00`), "d MMM yyyy", { locale: th }) : "-"}
+            </p>
+            <div className="space-y-1.5">
+              <Label htmlFor="water-daily-total">ยอดรวมต่อวัน</Label>
+              <Input
+                id="water-daily-total"
+                type="number"
+                min="0"
+                step="any"
+                value={dailyTotalInput}
+                onChange={(event) => setDailyTotalInput(event.target.value)}
+                className="h-12 rounded-xl text-lg font-semibold"
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">ยอดที่แก้ไขจะใช้แทนยอดคำนวณ และแสดงในประวัติกับไฟล์ Excel</p>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setShowDailyTotalDialog(false)} disabled={updateDailyTotal.isPending}>ยกเลิก</Button>
+              <Button onClick={() => updateDailyTotal.mutate()} disabled={updateDailyTotal.isPending || dailyTotalInput.trim() === ""}>
+                {updateDailyTotal.isPending ? "กำลังบันทึก..." : "บันทึกยอดรวม"}
+              </Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>

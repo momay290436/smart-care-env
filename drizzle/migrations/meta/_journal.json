@@ -8,6 +8,13 @@
       "when": 1793005630674,
       "tag": "0000_add_meter_usage_details",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796691617824,
+      "tag": "0001_water_daily_total_override",
+      "breakpoints": true
     }
   ]
 }

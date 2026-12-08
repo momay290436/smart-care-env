@@ -1,0 +1,2 @@
+ALTER TABLE public.water_meter_records ADD COLUMN daily_total_override numeric;
+COMMENT ON COLUMN public.water_meter_records.daily_total_override IS 'Admin-corrected daily meter total; kept separate from automatically recorded totals.';

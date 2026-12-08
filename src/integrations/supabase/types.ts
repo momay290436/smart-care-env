@@ -21,6 +21,7 @@ export type Database = {
           updated_at: string
           value: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           key: string
@@ -44,9 +45,10 @@ export type Database = {
           notes: string | null
           photo_after: string | null
           photo_before: string | null
-          score_json: Json
+          score_json: NonNullable<Json>
           total_score: number
         }
+        ComputedFields: never
         Insert: {
           auditor_id: string
           created_at?: string
@@ -55,7 +57,7 @@ export type Database = {
           notes?: string | null
           photo_after?: string | null
           photo_before?: string | null
-          score_json?: Json
+          score_json?: NonNullable<Json>
           total_score?: number
         }
         Update: {
@@ -66,7 +68,7 @@ export type Database = {
           notes?: string | null
           photo_after?: string | null
           photo_before?: string | null
-          score_json?: Json
+          score_json?: NonNullable<Json>
           total_score?: number
         }
         Relationships: [
@@ -96,6 +98,7 @@ export type Database = {
           quantity: number
           transaction_type: string
         }
+        ComputedFields: never
         Insert: {
           chemical_id: string
           created_at?: string
@@ -146,6 +149,7 @@ export type Database = {
           unit: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
@@ -206,6 +210,7 @@ export type Database = {
           point_name: string
           qr_code_data: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           department_id: string
@@ -238,6 +243,7 @@ export type Database = {
           total_staff: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           department_id: string
@@ -268,6 +274,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -291,6 +298,7 @@ export type Database = {
           staff_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -331,6 +339,7 @@ export type Database = {
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           full_name: string
@@ -364,6 +373,7 @@ export type Database = {
           recorded_by_name: string | null
           units_used: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           current_value: number
@@ -374,7 +384,7 @@ export type Database = {
           previous_water_value?: number | null
           recorded_by?: string | null
           recorded_by_name?: string | null
-          units_used?: number | null
+          units_used?: never
         }
         Update: {
           created_at?: string
@@ -386,7 +396,7 @@ export type Database = {
           previous_water_value?: number | null
           recorded_by?: string | null
           recorded_by_name?: string | null
-          units_used?: number | null
+          units_used?: never
         }
         Relationships: [
           {
@@ -406,9 +416,10 @@ export type Database = {
           meter_name: string
           notes: string | null
           qr_url: string | null
-          residents: Json
+          residents: NonNullable<Json>
           serial_number: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -416,7 +427,7 @@ export type Database = {
           meter_name: string
           notes?: string | null
           qr_url?: string | null
-          residents?: Json
+          residents?: NonNullable<Json>
           serial_number?: string | null
         }
         Update: {
@@ -426,7 +437,7 @@ export type Database = {
           meter_name?: string
           notes?: string | null
           qr_url?: string | null
-          residents?: Json
+          residents?: NonNullable<Json>
           serial_number?: string | null
         }
         Relationships: []
@@ -443,6 +454,7 @@ export type Database = {
           round_id: string
           severity: string | null
         }
+        ComputedFields: never
         Insert: {
           category: string
           created_at?: string
@@ -494,6 +506,7 @@ export type Database = {
           started_at: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           completed_at?: string | null
           created_at?: string
@@ -546,6 +559,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category_id?: string | null
           code: string
@@ -593,6 +607,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -618,6 +633,7 @@ export type Database = {
           updated_at: string
           ward: string
         }
+        ComputedFields: never
         Insert: {
           bed_number: string
           created_at?: string
@@ -660,6 +676,7 @@ export type Database = {
           status: string
           visitors_safe: number
         }
+        ComputedFields: never
         Insert: {
           building: string
           created_at?: string
@@ -705,6 +722,7 @@ export type Database = {
           x: number
           y: number
         }
+        ComputedFields: never
         Insert: {
           building?: string | null
           created_at?: string
@@ -744,6 +762,7 @@ export type Database = {
           notes: string | null
           pressure_ok: boolean
         }
+        ComputedFields: never
         Insert: {
           checked_at?: string
           checked_by: string
@@ -800,6 +819,7 @@ export type Database = {
           qr_code_data: string | null
           size: string | null
         }
+        ComputedFields: never
         Insert: {
           building?: string | null
           color?: string | null
@@ -866,6 +886,7 @@ export type Database = {
           voltage_l2: number | null
           voltage_l3: number | null
         }
+        ComputedFields: never
         Insert: {
           ats_status?: string | null
           battery_terminal?: string | null
@@ -949,6 +970,7 @@ export type Database = {
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -985,6 +1007,7 @@ export type Database = {
           transfer_date: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           collection_date: string
           created_at?: string
@@ -1020,6 +1043,7 @@ export type Database = {
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1054,6 +1078,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           assigned_to?: string | null
           created_at?: string
@@ -1107,6 +1132,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -1153,6 +1179,7 @@ export type Database = {
           water_before: number | null
           water_latest: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           electricity_before?: number | null
@@ -1187,6 +1214,7 @@ export type Database = {
           topics: string[]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name: string
@@ -1214,6 +1242,7 @@ export type Database = {
           page_key: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1237,6 +1266,7 @@ export type Database = {
           id: string
           simplified_mode: boolean
         }
+        ComputedFields: never
         Insert: {
           auth_id: string
           created_at?: string
@@ -1272,6 +1302,7 @@ export type Database = {
           qr_code_data: string | null
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1305,6 +1336,7 @@ export type Database = {
           recorder_name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           hours_used?: number | null
@@ -1359,6 +1391,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           accepted_at?: string | null
           assigned_technician_id?: string | null
@@ -1420,6 +1453,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           color?: string | null
           created_at?: string
@@ -1471,6 +1505,7 @@ export type Database = {
           updated_at: string
           weight_kg: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -1508,6 +1543,7 @@ export type Database = {
           label: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1531,6 +1567,7 @@ export type Database = {
           name: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           category_id?: string | null
           created_at?: string
@@ -1563,6 +1600,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role?: Database["public"]["Enums"]["app_role"]
@@ -1586,6 +1624,7 @@ export type Database = {
           recorded_by: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           check_in_time?: string
           collection_point: string
@@ -1614,6 +1653,7 @@ export type Database = {
           price_per_kg: number | null
           waste_type_name: string
         }
+        ComputedFields: never
         Insert: {
           id: string
           price_per_kg?: number | null
@@ -1639,6 +1679,7 @@ export type Database = {
           waste_type: string
           weight: number
         }
+        ComputedFields: never
         Insert: {
           certificate_url?: string | null
           created_at?: string
@@ -1675,6 +1716,7 @@ export type Database = {
           waste_type: string
           weight: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           department_id?: string | null
@@ -1716,6 +1758,7 @@ export type Database = {
           notes: string | null
           worker_name: string
         }
+        ComputedFields: never
         Insert: {
           boots?: boolean
           check_date?: string
@@ -1754,6 +1797,7 @@ export type Database = {
           status: string
           temperature: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1806,6 +1850,7 @@ export type Database = {
           water_appearance: string | null
           water_appearance_options: string[] | null
         }
+        ComputedFields: never
         Insert: {
           aerator_status?: string | null
           bod_value?: number | null
@@ -1888,6 +1933,7 @@ export type Database = {
           water_pump_status: string | null
           water_usage: number | null
         }
+        ComputedFields: never
         Insert: {
           aerator_status?: string | null
           chemical_amount?: number | null
@@ -1952,6 +1998,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1990,6 +2037,7 @@ export type Database = {
           ph_upstream: number | null
           recorded_by: string
         }
+        ComputedFields: never
         Insert: {
           chemical_name: string
           concentration_downstream?: number | null
@@ -2034,6 +2082,7 @@ export type Database = {
           source_concentration: number
           source_ph: number
         }
+        ComputedFields: never
         Insert: {
           check_date?: string | null
           check_time?: string | null
@@ -2077,6 +2126,7 @@ export type Database = {
           started_by: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           ended_at?: string | null
@@ -2112,6 +2162,7 @@ export type Database = {
           tester_id: string
           tester_name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           fuel_level?: string | null
@@ -2154,6 +2205,7 @@ export type Database = {
           task_name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           asset_id?: string | null
           assigned_to?: string | null
@@ -2198,6 +2250,7 @@ export type Database = {
         Row: {
           created_at: string
           daily_total: number | null
+          daily_total_override: number | null
           id: string
           meter_reading: number
           notes: string | null
@@ -2209,9 +2262,11 @@ export type Database = {
           usage_amount: number
           usage_details: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           daily_total?: number | null
+          daily_total_override?: number | null
           id?: string
           meter_reading?: number
           notes?: string | null
@@ -2226,6 +2281,7 @@ export type Database = {
         Update: {
           created_at?: string
           daily_total?: number | null
+          daily_total_override?: number | null
           id?: string
           meter_reading?: number
           notes?: string | null
@@ -2255,6 +2311,7 @@ export type Database = {
           status: string
           total_coliform: string
         }
+        ComputedFields: never
         Insert: {
           check_date?: string
           check_time?: string
@@ -2298,6 +2355,7 @@ export type Database = {
           test_result: string | null
           unit: string | null
         }
+        ComputedFields: never
         Insert: {
           batch_id: string
           created_at?: string
@@ -2340,6 +2398,7 @@ export type Database = {
           updated_at: string
           water_type: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -2395,6 +2454,7 @@ export type Database = {
           turbidity_value: number | null
           upstream_concentration: number | null
         }
+        ComputedFields: never
         Insert: {
           check_date?: string
           check_point?: string
@@ -2471,6 +2531,7 @@ export type Database = {
           x: number
           y: number
         }
+        ComputedFields: never
         Insert: {
           aliases?: string[]
           building_key: string
@@ -2515,6 +2576,7 @@ export type Database = {
           to_node_key: string
           weight: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           from_node_key: string
@@ -2556,6 +2618,7 @@ export type Database = {
           x: number
           y: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -2585,6 +2648,7 @@ export type Database = {
           node_path: string[]
           to_building_key: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string
