@@ -15,6 +15,7 @@ import { th } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { exportToExcel } from "@/lib/exportExcel";
+import { resolveWaterMeterDailyTotal } from "@/lib/waterMeterDailyTotal";
 import PageHeader from "@/components/PageHeader";
 import { Plus, Download, CalendarIcon, FileText, Search, Trash2 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -172,7 +173,7 @@ export default function WaterMeter() {
 
     sortedGrouped.forEach(([date, dateRecords]) => {
       const sorted = [...dateRecords].sort((a: any, b: any) => a.record_time.localeCompare(b.record_time));
-      const dailyTotal = sorted.reduce((s: number, r: any) => s + Number(r.usage_amount || 0), 0);
+      const dailyTotal = resolveWaterMeterDailyTotal(sorted);
       const startRow = rowIdx;
       sorted.forEach((r: any) => {
         rows.push([
@@ -180,7 +181,7 @@ export default function WaterMeter() {
           r.record_time?.substring(0, 5) || "-",
           Number(r.meter_reading),
           Number(r.usage_amount),
-          dailyTotal > 0 ? dailyTotal : "",
+          dailyTotal ?? "",
           r.recorder_name || "-",
           r.notes || "-",
         ]);
@@ -215,14 +216,14 @@ export default function WaterMeter() {
 
       sortedGrouped.forEach(([date, dateRecords]) => {
         const sorted = [...dateRecords].sort((a: any, b: any) => a.record_time.localeCompare(b.record_time));
-        const dailyTotal = sorted.reduce((s: number, r: any) => s + Number(r.usage_amount || 0), 0);
+        const dailyTotal = resolveWaterMeterDailyTotal(sorted);
         sorted.forEach((r: any, i: number) => {
           html += `<tr>`;
           if (i === 0) html += `<td class="date-cell" rowspan="${sorted.length}">${format(new Date(date), "d/M/yyyy")}</td>`;
           html += `<td>${r.record_time?.substring(0, 5) || "-"}</td>`;
           html += `<td>${Number(r.meter_reading).toLocaleString()}</td>`;
           html += `<td>${Number(r.usage_amount).toLocaleString()}</td>`;
-          if (i === 0) html += `<td class="date-cell" rowspan="${sorted.length}">${dailyTotal > 0 ? dailyTotal.toLocaleString() : "-"}</td>`;
+          if (i === 0) html += `<td class="date-cell" rowspan="${sorted.length}">${dailyTotal !== null ? dailyTotal.toLocaleString() : "-"}</td>`;
           html += `<td>${r.recorder_name || "-"}</td>`;
           html += `<td>${r.notes || "-"}</td>`;
           html += `</tr>`;
@@ -308,8 +309,10 @@ export default function WaterMeter() {
                 </tr>
               </thead>
               <tbody>
-                {grouped.map(([date, dateRecords]) => (
-                  dateRecords.sort((a: any, b: any) => a.record_time.localeCompare(b.record_time)).map((r: any, i: number) => (
+                {grouped.map(([date, dateRecords]) => {
+                  const sortedRecords = [...dateRecords].sort((a: any, b: any) => a.record_time.localeCompare(b.record_time));
+                  const dailyTotal = resolveWaterMeterDailyTotal(sortedRecords);
+                  return sortedRecords.map((r: any, i: number) => (
                     <tr key={r.id} className={i % 2 === 0 ? "bg-white" : "bg-slate-50/60"}>
                       {i === 0 ? (
                         <td className="py-2.5 px-2 text-xs font-semibold border-r border-slate-100" rowSpan={dateRecords.length}>
@@ -319,7 +322,7 @@ export default function WaterMeter() {
                       <td className="py-2.5 px-2 text-center text-xs">{r.record_time?.substring(0, 5)}</td>
                       <td className="py-2.5 px-2 text-right text-xs font-mono font-semibold">{Number(r.meter_reading).toLocaleString()}</td>
                       <td className="py-2.5 px-2 text-right text-xs font-mono">{Number(r.usage_amount).toLocaleString()}</td>
-                      <td className="py-2.5 px-2 text-right text-xs font-mono font-bold text-blue-600">{r.daily_total != null ? Number(r.daily_total).toLocaleString() : "-"}</td>
+                      <td className="py-2.5 px-2 text-right text-xs font-mono font-bold text-blue-600">{i === sortedRecords.length - 1 ? dailyTotal?.toLocaleString() ?? "-" : "—"}</td>
                       <td className="py-2.5 px-2 text-center text-xs">{r.recorder_name || "-"}</td>
                       <td className="py-2.5 px-2 text-xs text-muted-foreground">{r.notes || "-"}</td>
                       {isAdmin && (
@@ -330,8 +333,8 @@ export default function WaterMeter() {
                         </td>
                       )}
                     </tr>
-                  ))
-                ))}
+                  ));
+                })}
                 {filtered.length === 0 && (
                   <tr><td colSpan={isAdmin ? 8 : 7} className="py-10 text-center text-sm text-muted-foreground">ยังไม่มีข้อมูล</td></tr>
                 )}

@@ -11,10 +11,11 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import DateRangeFilter from "@/components/DateRangeFilter";
 import { toast } from "sonner";
-import { format, subDays } from "date-fns";
+import { format, parseISO, subDays } from "date-fns";
 import { Download, Plus, Trash2, BarChart3, Pencil } from "lucide-react";
 import * as XLSX from "xlsx";
 import { getWaterMeterDailyTotalForEdit } from "@/lib/waterMeterDailyTotal";
+import { sumWastewaterStatsVolumes } from "@/lib/wastewaterStatsTotals";
 
 interface DialogProps {
   open: boolean;
@@ -56,52 +57,68 @@ export function WastewaterStatsDialog({ open, onOpenChange }: DialogProps) {
   });
   const [autoLoading, setAutoLoading] = useState(false);
 
-  // Auto-fill (once per open): electricity = today's meter − yesterday's meter (daily wastewater inspection log),
-  // water usage = today's water meter daily total, wastewater in = 80% of that.
+  // Auto-fill from the selected date's meter readings; wastewater inflow is 80% of water usage.
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
     (async () => {
       setAutoLoading(true);
+      setForm((f: any) => ({
+        ...f,
+        electricity_usage: "",
+        water_usage: "",
+        wastewater_volume: "",
+      }));
       try {
-        const today = format(new Date(), "yyyy-MM-dd");
-        const yesterday = format(subDays(new Date(), 1), "yyyy-MM-dd");
+        const targetDate = form.record_date || format(new Date(), "yyyy-MM-dd");
+        const yesterday = format(subDays(parseISO(targetDate), 1), "yyyy-MM-dd");
 
-        const [{ data: insp }, { data: meters }] = await Promise.all([
+        const [inspectionResult, meterResult] = await Promise.all([
           (supabase as any).from("wastewater_inspection_logs")
             .select("check_date, electricity_meter")
-            .in("check_date", [today, yesterday])
+            .in("check_date", [targetDate, yesterday])
             .order("created_at", { ascending: false }),
           (supabase as any).from("water_meter_records")
             .select("record_date, daily_total, daily_total_override, usage_amount")
-            .eq("record_date", today),
+            .eq("record_date", targetDate),
         ]);
+        if (inspectionResult.error) throw inspectionResult.error;
+        if (meterResult.error) throw meterResult.error;
+        const insp = inspectionResult.data || [];
+        const meters = meterResult.data || [];
 
         const meterOf = (d: string) => {
-          const row = (insp || []).find((r: any) => r.check_date === d && r.electricity_meter);
+          const row = insp.find((r: any) => r.check_date === d && r.electricity_meter);
           const n = row ? Number(String(row.electricity_meter).replace(/,/g, "")) : NaN;
           return Number.isFinite(n) ? n : null;
         };
-        const todayMeter = meterOf(today);
+        const todayMeter = meterOf(targetDate);
         const prevMeter = meterOf(yesterday);
         const electricity = todayMeter !== null && prevMeter !== null ? Math.max(0, todayMeter - prevMeter) : null;
 
-        const rows = (meters || []) as any[];
+        const rows = meters as any[];
         const dailyTotal = rows.length > 0 ? getWaterMeterDailyTotalForEdit(rows) : null;
 
         if (cancelled) return;
         setForm((f: any) => ({
           ...f,
-          electricity_usage: electricity != null ? String(electricity) : f.electricity_usage,
-          water_usage: dailyTotal !== null ? String(dailyTotal) : f.water_usage,
-          wastewater_volume: dailyTotal !== null ? String(Math.round(dailyTotal * 0.8 * 100) / 100) : f.wastewater_volume,
+          electricity_usage: electricity !== null ? String(electricity) : "",
+          water_usage: dailyTotal !== null ? String(dailyTotal) : "",
+          wastewater_volume: dailyTotal !== null ? String(Math.round(dailyTotal * 0.8 * 100) / 100) : "",
         }));
+      } catch (error) {
+        if (!cancelled) {
+          const message = error && typeof error === "object" && "message" in error
+            ? String(error.message)
+            : "ไม่สามารถดึงข้อมูลมิเตอร์ของวันที่เลือกได้";
+          toast.error(message);
+        }
       } finally {
         if (!cancelled) setAutoLoading(false);
       }
     })();
     return () => { cancelled = true; };
-  }, [open]);
+  }, [open, form.record_date]);
 
   const insert = useMutation({
     mutationFn: async () => {
@@ -289,12 +306,12 @@ export default function WastewaterStatsHistory() {
   }, [rows, fromDate, toDate]);
 
   const totals = useMemo(() => {
-    return (filtered as any[]).reduce((acc, r) => ({
+    const volumes = sumWastewaterStatsVolumes(filtered as any[]);
+    const otherTotals = (filtered as any[]).reduce((acc, r) => ({
       electricity: acc.electricity + Number(r.electricity_usage || 0),
-      water: acc.water + Number(r.water_usage || 0),
-      wastewater: acc.wastewater + Number(r.wastewater_volume || 0),
       chem: acc.chem + Number(r.chemical_amount || 0),
-    }), { electricity: 0, water: 0, wastewater: 0, chem: 0 });
+    }), { electricity: 0, chem: 0 });
+    return { ...otherTotals, ...volumes };
   }, [filtered]);
 
   const del = useMutation({
