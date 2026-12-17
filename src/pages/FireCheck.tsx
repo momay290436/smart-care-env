@@ -22,6 +22,7 @@ import { Check, ChevronsUpDown, Download, Trash2, Flame, ShieldAlert, CheckCircl
 import { Wrench } from "lucide-react";
 import { exportToExcel } from "@/lib/exportExcel";
 import { createAutoIssue, getIssueSeverity, hasFireCheckAnomaly } from "@/lib/createAutoIssue";
+import { getLatestFireCheckPerExtinguisher, isFireCheckNormal } from "@/lib/fireCheckMonthlyStats";
 import PageHeader from "@/components/PageHeader";
 
 interface InspectionDetails {
@@ -125,6 +126,7 @@ export default function FireCheck() {
   const [locationId, setLocationId] = useState("");
   const [locationOpen, setLocationOpen] = useState(false);
   const [selectedCheck, setSelectedCheck] = useState<any>(null);
+  const [monthlyDetailFilter, setMonthlyDetailFilter] = useState<"all" | "normal" | "abnormal" | null>(null);
   
   const [inspection, setInspection] = useState<InspectionDetails>({ ...defaultInspection });
   const [notes, setNotes] = useState("");
@@ -169,6 +171,33 @@ export default function FireCheck() {
       const { data: locs } = await supabase.from("fire_extinguisher_locations").select("id, name, building, floor").in("id", locIds.length > 0 ? locIds : ["__none__"]);
       const locMap = Object.fromEntries((locs || []).map((l: any) => [l.id, l.name]));
       return data.map((c: any) => ({ ...c, location_name: locMap[c.location] || c.location }));
+    },
+    staleTime: 60000,
+  });
+
+  const monthStart = startOfMonth(new Date());
+  const monthStartIso = monthStart.toISOString();
+  const nextMonthStartIso = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1).toISOString();
+  const { data: monthlyChecks = [], isLoading: isMonthlyChecksLoading } = useQuery<any[], Error, any[]>({
+    queryKey: ["fire-monthly-checks", monthStartIso],
+    queryFn: async () => {
+      const pageSize = 1000;
+      const records: any[] = [];
+      for (let offset = 0; ; offset += pageSize) {
+        const { data, error } = await supabase
+          .from("fire_extinguisher_checks")
+          .select("*")
+          .gte("checked_at", monthStartIso)
+          .lt("checked_at", nextMonthStartIso)
+          .order("checked_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(offset, offset + pageSize - 1);
+        if (error) throw error;
+        const page = data || [];
+        records.push(...page);
+        if (page.length < pageSize) break;
+      }
+      return records;
     },
     staleTime: 60000,
   });
@@ -244,16 +273,32 @@ export default function FireCheck() {
 
   const allOkInspection = (d: InspectionDetails) => Object.values(d).every(Boolean);
 
-  const checksSummary = useMemo(() => {
-    const total = checks?.length ?? 0;
-    let normal = 0;
-    (checks || []).forEach((c: any) => {
-      const details: InspectionDetails | null = c.inspection_details;
-      const ok = details ? allOkInspection(details) : (c.pressure_ok && c.condition_ok);
-      if (ok) normal += 1;
+  const monthlyLatestChecks = useMemo(() => {
+    return getLatestFireCheckPerExtinguisher(monthlyChecks).map((check: any) => {
+      const location = locations?.find((item) => item.id === check.location);
+      return {
+        ...check,
+        location_name: location?.name || check.location,
+        location_building: location?.building || null,
+        location_floor: location?.floor || null,
+      };
     });
-    return { total, normal, abnormal: total - normal };
-  }, [checks]);
+  }, [monthlyChecks, locations]);
+
+  const monthlySummary = useMemo(() => {
+    const normal = monthlyLatestChecks.filter(isFireCheckNormal).length;
+    return {
+      total: monthlyLatestChecks.length,
+      normal,
+      abnormal: monthlyLatestChecks.length - normal,
+    };
+  }, [monthlyLatestChecks]);
+
+  const monthlyDetailChecks = useMemo(() => {
+    if (monthlyDetailFilter === "normal") return monthlyLatestChecks.filter(isFireCheckNormal);
+    if (monthlyDetailFilter === "abnormal") return monthlyLatestChecks.filter((check) => !isFireCheckNormal(check));
+    return monthlyLatestChecks;
+  }, [monthlyLatestChecks, monthlyDetailFilter]);
 
   const createCheck = useMutation({
     mutationFn: async () => {
@@ -288,6 +333,7 @@ export default function FireCheck() {
       toast.success("บันทึกการตรวจถังดับเพลิงสำเร็จ");
       queryClient.invalidateQueries({ queryKey: ["fire-checks"] });
       queryClient.invalidateQueries({ queryKey: ["fire-checks-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["fire-monthly-checks"] });
       // บันทึกและรีเฟรชประวัติค้างตรวจหลังกดเซฟใหม่ทันทีเพื่อความแม่นยำ
       if (locationId) {
         const currentCached = JSON.parse(localStorage.getItem("fire_check_cached_ids") || "[]");
@@ -375,33 +421,48 @@ export default function FireCheck() {
       }} />
 
       <div className="grid gap-3 md:grid-cols-3">
-        <Card className="shadow-card rounded-3xl border border-border/50">
-          <CardHeader className="pb-0">
-            <CardTitle className="text-sm font-semibold">ตรวจทั้งหมด</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0">
-            <p className="text-3xl font-extrabold">{checksSummary.total}</p>
-            <p className="text-sm text-muted-foreground mt-2">รวมทุกผลตรวจในระบบ</p>
-          </CardContent>
-        </Card>
-        <Card className="shadow-card rounded-3xl border border-border/50">
-          <CardHeader className="pb-0">
-            <CardTitle className="text-sm font-semibold">ผลปกติ</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0">
-            <p className="text-3xl font-extrabold text-emerald-700">{checksSummary.normal}</p>
-            <p className="text-sm text-muted-foreground mt-2">ไม่มีรายการความผิดปกติ</p>
-          </CardContent>
-        </Card>
-        <Card className="shadow-card rounded-3xl border border-border/50">
-          <CardHeader className="pb-0">
-            <CardTitle className="text-sm font-semibold">พบปัญหา</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0">
-            <p className="text-3xl font-extrabold text-destructive">{checksSummary.abnormal}</p>
-            <p className="text-sm text-muted-foreground mt-2">ต้องตรวจสอบซ่อมบำรุง</p>
-          </CardContent>
-        </Card>
+        <button
+          type="button"
+          aria-label={`ดูรายละเอียดถังดับเพลิงที่ตรวจแล้ว ${monthlySummary.total} ถัง เดือน ${format(monthStart, "MMMM yyyy", { locale: th })}`}
+          onClick={() => setMonthlyDetailFilter("all")}
+          className="group block w-full rounded-3xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+        >
+          <Card className="h-full rounded-3xl border border-border/50 shadow-card transition-colors group-hover:border-primary/40 group-hover:bg-primary/[0.02]">
+            <CardHeader className="pb-0"><CardTitle className="text-sm font-semibold">ตรวจแล้วเดือนนี้</CardTitle></CardHeader>
+            <CardContent className="pt-0">
+              <p className="text-3xl font-extrabold">{isMonthlyChecksLoading ? "…" : monthlySummary.total}</p>
+              <p className="mt-2 text-sm text-muted-foreground">ถังที่ตรวจในเดือน {format(monthStart, "MMMM yyyy", { locale: th })} · แตะเพื่อดูรายชื่อ</p>
+            </CardContent>
+          </Card>
+        </button>
+        <button
+          type="button"
+          aria-label={`ดูรายละเอียดถังดับเพลิงผลปกติ ${monthlySummary.normal} ถัง`}
+          onClick={() => setMonthlyDetailFilter("normal")}
+          className="group block w-full rounded-3xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+        >
+          <Card className="h-full rounded-3xl border border-border/50 shadow-card transition-colors group-hover:border-emerald-300 group-hover:bg-emerald-50/40">
+            <CardHeader className="pb-0"><CardTitle className="text-sm font-semibold">ผลปกติ</CardTitle></CardHeader>
+            <CardContent className="pt-0">
+              <p className="text-3xl font-extrabold text-emerald-700">{isMonthlyChecksLoading ? "…" : monthlySummary.normal}</p>
+              <p className="mt-2 text-sm text-muted-foreground">ถังผลตรวจล่าสุดปกติ · แตะเพื่อดูรายละเอียด</p>
+            </CardContent>
+          </Card>
+        </button>
+        <button
+          type="button"
+          aria-label={`ดูรายละเอียดถังดับเพลิงที่พบปัญหา ${monthlySummary.abnormal} ถัง`}
+          onClick={() => setMonthlyDetailFilter("abnormal")}
+          className="group block w-full rounded-3xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive focus-visible:ring-offset-2"
+        >
+          <Card className="h-full rounded-3xl border border-border/50 shadow-card transition-colors group-hover:border-destructive/30 group-hover:bg-destructive/[0.02]">
+            <CardHeader className="pb-0"><CardTitle className="text-sm font-semibold">พบปัญหา</CardTitle></CardHeader>
+            <CardContent className="pt-0">
+              <p className="text-3xl font-extrabold text-destructive">{isMonthlyChecksLoading ? "…" : monthlySummary.abnormal}</p>
+              <p className="mt-2 text-sm text-muted-foreground">ถังผลตรวจล่าสุดผิดปกติ · แตะเพื่อดูรายละเอียด</p>
+            </CardContent>
+          </Card>
+        </button>
       </div>
 
       {/* เพิ่มส่วนการ์ดเช็กความคืบหน้าค้างตรวจประจำเดือน พร้อมปุ่มแมนนวลซิงค์ */}
@@ -845,6 +906,47 @@ export default function FireCheck() {
                 </div>
               ))}
             </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={monthlyDetailFilter !== null} onOpenChange={(open) => { if (!open) setMonthlyDetailFilter(null); }}>
+        <DialogContent className="flex max-h-[85dvh] max-w-2xl flex-col gap-0 overflow-hidden rounded-3xl p-0">
+          <DialogHeader className="shrink-0 border-b px-5 py-4">
+            <DialogTitle className="text-base font-bold">
+              {monthlyDetailFilter === "normal" ? "ถังดับเพลิงผลตรวจปกติ" : monthlyDetailFilter === "abnormal" ? "ถังดับเพลิงที่พบปัญหา" : "ถังดับเพลิงที่ตรวจแล้ว"}
+            </DialogTitle>
+            <p className="text-sm text-muted-foreground">
+              เดือน {format(monthStart, "MMMM yyyy", { locale: th })} · {monthlyDetailChecks.length} ถัง · แสดงผลตรวจล่าสุดของแต่ละถัง แตะรายการเพื่อดูผลตรวจครบถ้วน
+            </p>
+          </DialogHeader>
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-4">
+            {monthlyDetailChecks.length === 0 ? (
+              <p className="py-10 text-center text-sm text-muted-foreground">ไม่พบรายการในกลุ่มนี้</p>
+            ) : monthlyDetailChecks.map((check: any) => {
+              const isNormal = isFireCheckNormal(check);
+              return (
+                <button
+                  key={check.id}
+                  type="button"
+                  onClick={() => setSelectedCheck(check)}
+                  className="flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-primary/40 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-slate-900">{check.location_name || check.location || "ไม่ระบุตำแหน่ง"}</span>
+                    <span className="mt-1 block text-xs text-muted-foreground">
+                      {format(new Date(check.checked_at), "d MMM yyyy HH:mm", { locale: th })} น. · ผู้ตรวจ {check.inspector_name || "-"}
+                    </span>
+                    {(check.location_building || check.location_floor) && (
+                      <span className="mt-0.5 block text-xs text-muted-foreground">{[check.location_building, check.location_floor].filter(Boolean).join(" · ")}</span>
+                    )}
+                  </span>
+                  <Badge className={cn("shrink-0 rounded-full", isNormal ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-100" : "bg-red-100 text-red-800 hover:bg-red-100")}>
+                    {isNormal ? "ปกติ" : "พบปัญหา"}
+                  </Badge>
+                </button>
+              );
+            })}
           </div>
         </DialogContent>
       </Dialog>
