@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { getLatestFireCheckPerExtinguisher, isFireCheckNormal } from "./fireCheckMonthlyStats";
+import {
+  getLatestFireCheckPerExtinguisher,
+  isFireCheckNormal,
+  summarizeFireExtinguisherLocations,
+} from "./fireCheckMonthlyStats";
 
 describe("monthly fire extinguisher statistics", () => {
   it("counts each extinguisher once using its latest inspection result", () => {
@@ -21,5 +25,24 @@ describe("monthly fire extinguisher statistics", () => {
 
   it("returns no extinguishers when the month has no inspection records", () => {
     expect(getLatestFireCheckPerExtinguisher([])).toEqual([]);
+  });
+
+  it("keeps inventory and color totals aligned with registered extinguishers", () => {
+    const summary = summarizeFireExtinguisherLocations([
+      { color: "สีแดง" },
+      { color: "สีแดง" },
+      { color: "สีเขียว" },
+      { color: "สีบอร์น" },
+      { color: " " },
+    ]);
+
+    expect(summary.total).toBe(5);
+    expect(summary.byColor).toEqual([
+      { color: "สีแดง", count: 2 },
+      { color: "สีเขียว", count: 1 },
+      { color: "สีบอร์น", count: 1 },
+      { color: "ไม่ระบุสี", count: 1 },
+    ]);
+    expect(summary.byColor.reduce((total, item) => total + item.count, 0)).toBe(summary.total);
   });
 });

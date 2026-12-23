@@ -22,7 +22,11 @@ import { Check, ChevronsUpDown, Download, Trash2, Flame, ShieldAlert, CheckCircl
 import { Wrench } from "lucide-react";
 import { exportToExcel } from "@/lib/exportExcel";
 import { createAutoIssue, getIssueSeverity, hasFireCheckAnomaly } from "@/lib/createAutoIssue";
-import { getLatestFireCheckPerExtinguisher, isFireCheckNormal } from "@/lib/fireCheckMonthlyStats";
+import {
+  getLatestFireCheckPerExtinguisher,
+  isFireCheckNormal,
+  summarizeFireExtinguisherLocations,
+} from "@/lib/fireCheckMonthlyStats";
 import PageHeader from "@/components/PageHeader";
 
 interface InspectionDetails {
@@ -140,7 +144,6 @@ export default function FireCheck() {
 
   // สเตตัสควบคุมป๊อปอัพรายชื่อค้างตรวจและการกดซิงค์แบบประหยัด IO
   const [showUncheckedModal, setShowUncheckedModal] = useState(false);
-  const [manualTrigger, setManualTrigger] = useState(0);
 
   // ข้อมูลจุดติดตั้งระบบสายน้ำดับเพลิง 8 จุดหลัก
   const fireHosePoints = [
@@ -154,10 +157,15 @@ export default function FireCheck() {
     { id: 8, location: "ห้องเก็บเงิน 88", qty: 1 }
   ];
 
-  const { data: locations } = useQuery({
+  const { data: locations, isLoading: isLocationsLoading, isFetching: isLocationsFetching, refetch: refetchLocations } = useQuery({
     queryKey: ["fire-locations"],
     queryFn: async () => { const { data } = await supabase.from("fire_extinguisher_locations").select("*").order("name"); return data || []; },
   });
+
+  const extinguisherLocationSummary = useMemo(
+    () => summarizeFireExtinguisherLocations(locations || []),
+    [locations],
+  );
 
   const selectedLocation = useMemo(() => locations?.find((l) => l.id === locationId), [locations, locationId]);
 
@@ -178,7 +186,7 @@ export default function FireCheck() {
   const monthStart = startOfMonth(new Date());
   const monthStartIso = monthStart.toISOString();
   const nextMonthStartIso = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1).toISOString();
-  const { data: monthlyChecks = [], isLoading: isMonthlyChecksLoading } = useQuery<any[], Error, any[]>({
+  const { data: monthlyChecks = [], isLoading: isMonthlyChecksLoading, isFetching: isMonthlyChecksFetching, refetch: refetchMonthlyChecks } = useQuery<any[], Error, any[]>({
     queryKey: ["fire-monthly-checks", monthStartIso],
     queryFn: async () => {
       const pageSize = 1000;
@@ -213,61 +221,16 @@ export default function FireCheck() {
     staleTime: 60000,
   });
 
-// ระบบดึงไอดีถังที่ผ่านการตรวจในเดือนนี้ แบบคุ้มครอง IO Budget และปลดล็อกให้รีเฟรชแมนนวลได้ทันที
-  const { data: monthlyCheckedIds = [], refetch: refetchMonthlyRecords, isFetching: isSyncing } = useQuery({
-    queryKey: ["fire-monthly-checked-ids", manualTrigger],
-    queryFn: async () => {
-      const startOfMonthDate = startOfMonth(new Date());
-      const { data, error } = await supabase
-        .from("fire_extinguisher_checks")
-        .select("location")
-        .gte("checked_at", startOfMonthDate.toISOString());
-
-      if (error) throw error;
-      const ids = [...new Set((data || []).map((c: any) => c.location))];
-      
-      localStorage.setItem("fire_extinguisher_last_sync", new Date().toLocaleString("th-TH"));
-      localStorage.setItem("fire_check_cached_ids", JSON.stringify(ids));
-      return ids;
-    },
-    initialData: () => {
-      try {
-        const cached = localStorage.getItem("fire_check_cached_ids");
-        return cached ? JSON.parse(cached) : [];
-      } catch {
-        return [];
-      }
-    },
-    // แก้ไขจุดนี้: ปลดล็อกเงื่อนไขเพื่อให้ปุ่มรีเฟรชแมนนวลสามารถทำงานดึงข้อมูลใหม่ได้เสมอเมื่อผู้ใช้ต้องการ
-    enabled: (() => {
-      // ถ้านี่เป็นการกดปุ่มรีเฟรชด้วยมือ (manualTrigger เปลี่ยนค่า) ให้ทำงานทันที
-      if (manualTrigger > 0) return true;
-
-      const today = new Date();
-      const lastSync = localStorage.getItem("fire_extinguisher_last_sync");
-      const cachedData = localStorage.getItem("fire_check_cached_ids");
-
-      // เงื่อนไขอัตโนมัติประจำวันที่ 15
-      if (today.getDate() === 15 && (!lastSync || !lastSync.includes(format(today, "d/M/yyyy")))) {
-        return true;
-      }
-      // หากไม่มีข้อมูลแคชเลย ให้ดึงข้อมูลครั้งแรก
-      if (!lastSync || !cachedData) return true;
-      
-      return false;
-    })(),
-  });
-
-  // คำนวณหาถังดับเพลิงที่ตกหล่นยังไม่ได้ตรวจสอบ (คำนวณฝั่ง Client ประหยัดงบ)
+  // ใช้ผลตรวจชุดเดียวกับสถิติประจำเดือน เพื่อให้ยอดค้างตรวจสอดคล้องกับยอดตรวจแล้ว
   const uncheckedTanks = useMemo(() => {
     if (!locations) return [];
-    const checkedSet = new Set(monthlyCheckedIds);
+    const checkedSet = new Set(monthlyChecks.map((check: any) => check.location));
     return locations.filter((loc) => !checkedSet.has(loc.id));
-  }, [locations, monthlyCheckedIds]);
+  }, [locations, monthlyChecks]);
 
+  const isSyncing = isMonthlyChecksFetching || isLocationsFetching;
   const handleManualRefresh = async () => {
-    setManualTrigger(prev => prev + 1);
-    await refetchMonthlyRecords();
+    await Promise.all([refetchMonthlyChecks(), refetchLocations()]);
     toast.success("อัปเดตสถานะการตรวจค้างประจำเดือนเรียบร้อย");
   };
 
@@ -466,7 +429,11 @@ export default function FireCheck() {
       </div>
 
       {/* เพิ่มส่วนการ์ดเช็กความคืบหน้าค้างตรวจประจำเดือน พร้อมปุ่มแมนนวลซิงค์ */}
-      {uncheckedTanks.length > 0 ? (
+      {isMonthlyChecksLoading || isLocationsLoading ? (
+        <Card className="rounded-3xl border border-amber-200 bg-amber-50 shadow-sm">
+          <CardContent className="p-4 text-sm font-medium text-amber-900">กำลังโหลดทะเบียนและผลตรวจประจำเดือน…</CardContent>
+        </Card>
+      ) : uncheckedTanks.length > 0 ? (
         <Card 
           className="border border-amber-200 bg-amber-50 rounded-3xl shadow-sm cursor-pointer hover:bg-amber-100/70 transition-all"
           onClick={() => setShowUncheckedModal(true)}
@@ -478,7 +445,7 @@ export default function FireCheck() {
               </div>
               <div>
                 <p className="text-sm font-bold text-amber-900">พบถังดับเพลิงยังไม่ได้ตรวจประจำเดือนนี้!</p>
-                <p className="text-xs text-amber-700 font-medium">ค้างตรวจอีก {uncheckedTanks.length} ถัง (ดึงข้อมูล: {localStorage.getItem("fire_extinguisher_last_sync") || "ครั้งแรก"})</p>
+                <p className="text-xs text-amber-700 font-medium">ค้างตรวจอีก {uncheckedTanks.length} ถัง · จากทะเบียน {extinguisherLocationSummary.total} ถัง</p>
               </div>
             </div>
             <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
@@ -537,25 +504,25 @@ export default function FireCheck() {
           <CardContent className="p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-3 bg-white px-6 py-3 rounded-2xl border border-rose-100 shadow-sm w-full sm:w-auto justify-center sm:justify-start">
               <span className="text-xs font-bold text-slate-500">จำนวนถังรวม:</span>
-              <span className="text-3xl font-black bg-gradient-to-r from-rose-600 to-orange-600 bg-clip-text text-transparent">88</span>
+              <span className="text-3xl font-black bg-gradient-to-r from-rose-600 to-orange-600 bg-clip-text text-transparent">{isLocationsLoading ? "…" : extinguisherLocationSummary.total}</span>
               <span className="text-xs font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-lg">ถัง</span>
             </div>
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-center sm:justify-end text-xs">
-              <div className="flex items-center gap-2 bg-white/90 border border-red-100 px-4 py-2.5 rounded-xl shadow-sm">
-                <span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block animate-pulse"></span>
-                <span className="text-slate-600 font-medium">สีแดง:</span>
-                <span className="font-bold text-red-700 text-sm">47 ถัง</span>
-              </div>
-              <div className="flex items-center gap-2 bg-white/90 border border-emerald-100 px-4 py-2.5 rounded-xl shadow-sm">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
-                <span className="text-slate-600 font-medium">สีเขียว:</span>
-                <span className="font-bold text-emerald-700 text-sm">40 ถัง</span>
-              </div>
-              <div className="flex items-center gap-2 bg-white/90 border border-slate-200 px-4 py-2.5 rounded-xl shadow-sm">
-                <span className="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block"></span>
-                <span className="text-slate-600 font-medium">สีบรอนซ์:</span>
-                <span className="font-bold text-slate-700 text-sm">1 ถัง</span>
-              </div>
+              {extinguisherLocationSummary.byColor.map(({ color, count }) => {
+                const colorStyle = color === "สีแดง"
+                  ? { border: "border-red-100", dot: "bg-red-500", count: "text-red-700", pulse: true }
+                  : color === "สีเขียว"
+                    ? { border: "border-emerald-100", dot: "bg-emerald-500", count: "text-emerald-700", pulse: false }
+                    : { border: "border-slate-200", dot: "bg-slate-400", count: "text-slate-700", pulse: false };
+                return (
+                  <div key={color} className={`flex items-center gap-2 bg-white/90 border ${colorStyle.border} px-4 py-2.5 rounded-xl shadow-sm`}>
+                    <span className={`w-2.5 h-2.5 rounded-full ${colorStyle.dot} inline-block ${colorStyle.pulse ? "animate-pulse" : ""}`}></span>
+                    <span className="text-slate-600 font-medium">{color}:</span>
+                    <span className={`font-bold ${colorStyle.count} text-sm`}>{count} ถัง</span>
+                  </div>
+                );
+              })}
+              {isLocationsLoading && <span className="text-slate-500">กำลังโหลดจำนวนแยกตามสี…</span>}
             </div>
           </CardContent>
         </Card>
