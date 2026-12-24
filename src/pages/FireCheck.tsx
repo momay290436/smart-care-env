@@ -297,15 +297,8 @@ export default function FireCheck() {
       queryClient.invalidateQueries({ queryKey: ["fire-checks"] });
       queryClient.invalidateQueries({ queryKey: ["fire-checks-summary"] });
       queryClient.invalidateQueries({ queryKey: ["fire-monthly-checks"] });
+      queryClient.invalidateQueries({ queryKey: ["fire-checks-location"] });
       // บันทึกและรีเฟรชประวัติค้างตรวจหลังกดเซฟใหม่ทันทีเพื่อความแม่นยำ
-      if (locationId) {
-        const currentCached = JSON.parse(localStorage.getItem("fire_check_cached_ids") || "[]");
-        if (!currentCached.includes(locationId)) {
-          currentCached.push(locationId);
-          localStorage.setItem("fire_check_cached_ids", JSON.stringify(currentCached));
-          setManualTrigger(prev => prev + 1);
-        }
-      }
       setShowForm(false); setLocationId(""); setNotes(""); setInspection({ ...defaultInspection });
     },
     onError: (e: any) => toast.error(e.message),

@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { exportToExcel } from "@/lib/exportExcel";
 import { getWaterMeterDailyTotalForEdit, resolveWaterMeterDailyTotal } from "@/lib/waterMeterDailyTotal";
+import { fetchAllPages } from "@/lib/fetchAllPages";
 import { createAutoIssue, getIssueSeverity, hasWaterQualityAnomaly } from "@/lib/createAutoIssue";
 import PageHeader from "@/components/PageHeader";
 import { SewageTrashDialog, SewageTrashHistory } from "@/components/SewageTrashTab";
@@ -160,17 +161,21 @@ export default function WaterManagement() {
     },
   });
 
-  const { data: meterRecords = [] } = useQuery({
+  const { data: meterRecords = [], isLoading: isMeterRecordsLoading, isError: isMeterRecordsError } = useQuery({
     queryKey: ["water-meter-all"],
-    queryFn: async () => {
-      const { data } = await supabase
+    queryFn: async () => fetchAllPages(async (offset, pageSize) => {
+      const { data, error, count } = await supabase
         .from("water_meter_records")
-        .select("id, record_date, record_time, shift, meter_reading, usage_amount, daily_total, daily_total_override, recorder_name, recorded_by, notes, usage_details, created_at")
+        .select(
+          "id, record_date, record_time, shift, meter_reading, usage_amount, daily_total, daily_total_override, recorder_name, recorded_by, notes, usage_details, created_at",
+          { count: offset === 0 ? "exact" : undefined },
+        )
         .order("record_date", { ascending: false })
         .order("record_time", { ascending: false })
-        .limit(200);
-      return data || [];
-    },
+        .order("id", { ascending: false })
+        .range(offset, offset + pageSize - 1);
+      return { data, error, count };
+    }),
   });
 
   const { data: disinfectantLogs = [] } = useQuery({
@@ -1167,7 +1172,25 @@ export default function WaterManagement() {
                         </tr>
                       </thead>
                       <tbody className="bg-white">
-                        {groupedFilteredMeter.map(([date, dateRecords]) => {
+                        {(isMeterRecordsLoading || isMeterRecordsError) && (
+                          <tr>
+                            <td colSpan={9} className="px-4 py-10 text-center text-sm text-slate-500">
+                              {isMeterRecordsLoading ? "กำลังโหลดประวัติมิเตอร์ทั้งหมด…" : (
+                                <span>
+                                  โหลดประวัติมิเตอร์ไม่สำเร็จ · {" "}
+                                  <button
+                                    type="button"
+                                    className="font-semibold text-blue-700 underline"
+                                    onClick={() => queryClient.invalidateQueries({ queryKey: ["water-meter-all"] })}
+                                  >
+                                    ลองอีกครั้ง
+                                  </button>
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        )}
+                        {!isMeterRecordsLoading && !isMeterRecordsError && groupedFilteredMeter.map(([date, dateRecords]) => {
                           const sortedRecords = [...dateRecords].sort((a: any, b: any) => a.record_time.localeCompare(b.record_time));
                           const dailyTotal = resolveWaterMeterDailyTotal(sortedRecords);
                           return (
@@ -1235,7 +1258,7 @@ export default function WaterManagement() {
                             ))
                           );
                         })}
-                        {filteredMeterRecords.length === 0 && (
+                        {!isMeterRecordsLoading && !isMeterRecordsError && filteredMeterRecords.length === 0 && (
                           <tr><td colSpan={9} className="px-4 py-10 text-center text-sm text-slate-500">ยังไม่มีข้อมูล</td></tr>
                         )}
                       </tbody>
