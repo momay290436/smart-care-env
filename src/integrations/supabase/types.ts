@@ -2246,6 +2246,70 @@ export type Database = {
           },
         ]
       }
+      water_maintenance_logs: {
+        Row: {
+          asset_id: string | null
+          asset_name: string
+          created_at: string
+          id: string
+          inspected_on: string
+          inspector_id: string
+          inspector_name: string
+          notes: string | null
+          result: string
+          schedule_id: string | null
+          task_name: string
+        }
+        Insert: {
+          asset_id?: string | null
+          asset_name?: string
+          created_at?: string
+          id?: string
+          inspected_on?: string
+          inspector_id: string
+          inspector_name?: string
+          notes?: string | null
+          result: string
+          schedule_id?: string | null
+          task_name: string
+        }
+        Update: {
+          asset_id?: string | null
+          asset_name?: string
+          created_at?: string
+          id?: string
+          inspected_on?: string
+          inspector_id?: string
+          inspector_name?: string
+          notes?: string | null
+          result?: string
+          schedule_id?: string | null
+          task_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "water_maintenance_logs_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "water_assets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "water_maintenance_logs_inspector_id_fkey"
+            columns: ["inspector_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "water_maintenance_logs_schedule_id_fkey"
+            columns: ["schedule_id"]
+            isOneToOne: false
+            referencedRelation: "water_maintenance_schedule"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       water_meter_records: {
         Row: {
           created_at: string
@@ -2679,6 +2743,15 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      record_water_maintenance: {
+        Args: {
+          p_inspected_on: string
+          p_notes: string
+          p_result: string
+          p_schedule_id: string
+        }
+        Returns: string
       }
     }
     Enums: {

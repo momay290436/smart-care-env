@@ -14,7 +14,13 @@ import { toast } from "sonner";
 import { format, differenceInDays, addMonths } from "date-fns";
 import { th } from "date-fns/locale";
 import ConfirmDialog from "@/components/ConfirmDialog";
-import { Plus, Wrench, AlertTriangle, CheckCircle } from "lucide-react";
+import { exportToExcel } from "@/lib/exportExcel";
+import { Download, Eye, Plus, Wrench, AlertTriangle, CheckCircle } from "lucide-react";
+import type { Database } from "@/integrations/supabase/types";
+
+type MaintenanceSchedule = Database["public"]["Tables"]["water_maintenance_schedule"]["Row"] & {
+  water_assets: Pick<Database["public"]["Tables"]["water_assets"]["Row"], "name" | "serial_no"> | null;
+};
 
 export default function WaterMaintenanceTab() {
   const { user, profile, isAdmin } = useAuth();
@@ -22,6 +28,8 @@ export default function WaterMaintenanceTab() {
   const [showAssetForm, setShowAssetForm] = useState(false);
   const [showScheduleForm, setShowScheduleForm] = useState(false);
   const [showTestForm, setShowTestForm] = useState(false);
+  const [inspectionTarget, setInspectionTarget] = useState<MaintenanceSchedule | null>(null);
+  const [historyTarget, setHistoryTarget] = useState<MaintenanceSchedule | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ table: string; id: string } | null>(null);
 
   const { data: assets = [] } = useQuery({
@@ -31,12 +39,27 @@ export default function WaterMaintenanceTab() {
 
   const { data: schedules = [] } = useQuery({
     queryKey: ["water-schedules"],
-    queryFn: async () => { const { data } = await supabase.from("water_maintenance_schedule").select("*, water_assets(name)").order("next_due"); return data || []; },
+    queryFn: async () => { const { data } = await supabase.from("water_maintenance_schedule").select("*, water_assets(name, serial_no)").order("next_due"); return data || []; },
   });
 
   const { data: tests = [] } = useQuery({
     queryKey: ["water-emergency-tests"],
     queryFn: async () => { const { data } = await supabase.from("water_emergency_tests").select("*").order("created_at", { ascending: false }).limit(50); return data || []; },
+  });
+
+  const { data: maintenanceLogs = [], isLoading: isLoadingHistory } = useQuery({
+    queryKey: ["water-maintenance-logs", historyTarget?.id],
+    enabled: !!historyTarget,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("water_maintenance_logs")
+        .select("*")
+        .eq("schedule_id", historyTarget.id)
+        .order("inspected_on", { ascending: false })
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
   });
 
   const addAsset = useMutation({
@@ -94,6 +117,26 @@ export default function WaterMaintenanceTab() {
     onError: (e: any) => toast.error(e.message),
   });
 
+  const recordInspection = useMutation({
+    mutationFn: async ({ scheduleId, formData }: { scheduleId: string; formData: FormData }) => {
+      if (!user) throw new Error("ไม่ได้เข้าสู่ระบบ");
+      const { error } = await supabase.rpc("record_water_maintenance", {
+        p_schedule_id: scheduleId,
+        p_inspected_on: formData.get("inspected_on") as string,
+        p_result: formData.get("result") as string,
+        p_notes: (formData.get("notes") as string) || "",
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("บันทึกผลตรวจเช็คสำเร็จ");
+      queryClient.invalidateQueries({ queryKey: ["water-schedules"] });
+      queryClient.invalidateQueries({ queryKey: ["water-maintenance-logs"] });
+      setInspectionTarget(null);
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   const deleteItem = useMutation({
     mutationFn: async ({ table, id }: { table: string; id: string }) => {
       const { error } = await supabase.from(table as any).delete().eq("id", id);
@@ -125,6 +168,27 @@ export default function WaterMaintenanceTab() {
   const overdueCount = useMemo(() => {
     return (schedules as any[]).filter((s) => differenceInDays(new Date(s.next_due), new Date()) < 0).length;
   }, [schedules]);
+  const today = format(new Date(), "yyyy-MM-dd");
+  const dueSchedules = useMemo(
+    () => schedules.filter((s) => s.next_due <= today),
+    [schedules, today],
+  );
+  const exportDueSchedules = () => {
+    exportToExcel(
+      dueSchedules.map((s) => ({
+        "ชื่องานบำรุงรักษา": s.task_name,
+        "อุปกรณ์": s.water_assets?.name || "-",
+        "หมายเลขเครื่อง": s.water_assets?.serial_no || "-",
+        "ความถี่ (เดือน)": s.frequency_months || 1,
+        "วันที่ตรวจล่าสุด": s.last_inspected_date || "-",
+        "วันที่ครบกำหนด": s.next_due,
+        "ผู้รับผิดชอบ": s.assigned_to || "-",
+        "หมายเหตุ": s.notes || "-",
+      })),
+      `water-maintenance-due-${today}`,
+      "รายการถึงกำหนด",
+    );
+  };
 
   return (
     <div className="space-y-4">
@@ -170,10 +234,15 @@ export default function WaterMaintenanceTab() {
         <CardContent className="p-4 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-base font-bold text-slate-800 flex items-center gap-2"><AlertTriangle className="h-5 w-5 text-amber-500" /> ตารางบำรุงรักษา (PM)</h3>
-            {isAdmin && <Button size="sm" className="rounded-2xl gap-1.5" onClick={() => setShowScheduleForm(true)}><Plus className="h-4 w-4" /> เพิ่ม</Button>}
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" className="rounded-2xl gap-1.5" onClick={exportDueSchedules} disabled={dueSchedules.length === 0} title="ส่งออกรายการที่เลยกำหนดหรือครบกำหนดวันนี้">
+                <Download className="h-4 w-4" /> ส่งออก ({dueSchedules.length})
+              </Button>
+              {isAdmin && <Button size="sm" className="rounded-2xl gap-1.5" onClick={() => setShowScheduleForm(true)}><Plus className="h-4 w-4" /> เพิ่ม</Button>}
+            </div>
           </div>
           <div className="space-y-2">
-            {schedules.map((s: any) => {
+            {schedules.map((s) => {
               const due = getDueStatus(s.next_due);
               const months = s.frequency_months || (s.frequency === "monthly" ? 1 : s.frequency === "quarterly" ? 3 : s.frequency === "biannual" ? 6 : s.frequency === "yearly" ? 12 : 1);
               return (
@@ -186,6 +255,14 @@ export default function WaterMaintenanceTab() {
                         {s.last_inspected_date && ` · ตรวจล่าสุด ${format(new Date(s.last_inspected_date), "d MMM yy", { locale: th })}`}
                       </p>
                       <p className="text-xs mt-0.5">ตรวจครั้งถัดไป: <span className="font-semibold">{format(new Date(s.next_due), "d MMM yy", { locale: th })}</span></p>
+                      <div className="mt-2 flex gap-2">
+                        <Button variant="outline" size="sm" className="h-7 rounded-xl px-2 text-xs" onClick={() => setInspectionTarget(s)} disabled={!user}>
+                          <CheckCircle className="mr-1 h-3.5 w-3.5" /> บันทึกผลตรวจ
+                        </Button>
+                        <Button variant="ghost" size="sm" className="h-7 rounded-xl px-2 text-xs" onClick={() => setHistoryTarget(s)}>
+                          <Eye className="mr-1 h-3.5 w-3.5" /> ประวัติ
+                        </Button>
+                      </div>
                     </div>
                     <div className="flex items-center gap-2 flex-shrink-0">
                       <span className={`text-[10px] font-semibold px-2 py-1 rounded-full ${due.badgeClass}`}>{due.label}</span>
@@ -279,6 +356,58 @@ export default function WaterMaintenanceTab() {
             <div><Label>หมายเหตุ</Label><Input name="notes" className="h-11 rounded-2xl" /></div>
             <Button type="submit" className="w-full h-12 rounded-2xl" disabled={addSchedule.isPending}>บันทึก</Button>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!inspectionTarget} onOpenChange={(open) => !open && setInspectionTarget(null)}>
+        <DialogContent className="rounded-3xl max-w-md">
+          <DialogHeader><DialogTitle>บันทึกผลตรวจเช็ค</DialogTitle></DialogHeader>
+          {inspectionTarget && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                recordInspection.mutate({
+                  scheduleId: inspectionTarget.id,
+                  formData: new FormData(e.currentTarget),
+                });
+              }}
+              className="space-y-3"
+            >
+              <p className="text-sm text-muted-foreground">{inspectionTarget.water_assets?.name || "ไม่ระบุอุปกรณ์"} · {inspectionTarget.task_name}</p>
+              <div><Label>วันที่ตรวจ *</Label><Input name="inspected_on" type="date" required max={today} defaultValue={today} className="h-11 rounded-2xl" /></div>
+              <div><Label>ผลตรวจ *</Label>
+                <select name="result" className="w-full rounded-2xl border border-input px-3 py-3 text-sm">
+                  <option value="pass">ผ่าน</option>
+                  <option value="fail">ไม่ผ่าน</option>
+                </select>
+              </div>
+              <div><Label>หมายเหตุ</Label><Textarea name="notes" rows={3} className="rounded-2xl" /></div>
+              <Button type="submit" className="w-full h-12 rounded-2xl" disabled={recordInspection.isPending}>บันทึก</Button>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!historyTarget} onOpenChange={(open) => !open && setHistoryTarget(null)}>
+        <DialogContent className="rounded-3xl max-w-lg">
+          <DialogHeader><DialogTitle>ประวัติการตรวจเช็ค</DialogTitle></DialogHeader>
+          {historyTarget && <p className="text-sm text-muted-foreground">{historyTarget.water_assets?.name || "ไม่ระบุอุปกรณ์"} · {historyTarget.task_name}</p>}
+          <div className="max-h-[60vh] space-y-2 overflow-y-auto">
+            {isLoadingHistory && <p className="py-4 text-center text-sm text-muted-foreground">กำลังโหลดประวัติ...</p>}
+            {!isLoadingHistory && maintenanceLogs.map((log) => (
+              <div key={log.id} className="rounded-xl border bg-slate-50 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold">{format(new Date(log.inspected_on), "d MMM yyyy", { locale: th })}</p>
+                  <Badge variant={log.result === "pass" ? "default" : "destructive"} className="rounded-full text-[10px]">
+                    {log.result === "pass" ? "ผ่าน" : "ไม่ผ่าน"}
+                  </Badge>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">ตรวจโดย {log.inspector_name || "ผู้ใช้งาน"}</p>
+                {log.notes && <p className="mt-1 whitespace-pre-wrap text-sm">{log.notes}</p>}
+              </div>
+            ))}
+            {!isLoadingHistory && maintenanceLogs.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">ยังไม่มีประวัติการตรวจเช็ค</p>}
+          </div>
         </DialogContent>
       </Dialog>
 
