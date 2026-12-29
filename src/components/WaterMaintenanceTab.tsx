@@ -15,7 +15,7 @@ import { format, differenceInDays, addMonths } from "date-fns";
 import { th } from "date-fns/locale";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { exportToExcel } from "@/lib/exportExcel";
-import { Download, Eye, Plus, Wrench, AlertTriangle, CheckCircle } from "lucide-react";
+import { CalendarDays, Download, Eye, Plus, Wrench, AlertTriangle, CheckCircle } from "lucide-react";
 import type { Database } from "@/integrations/supabase/types";
 
 type MaintenanceSchedule = Database["public"]["Tables"]["water_maintenance_schedule"]["Row"] & {
@@ -30,6 +30,8 @@ export default function WaterMaintenanceTab() {
   const [showTestForm, setShowTestForm] = useState(false);
   const [inspectionTarget, setInspectionTarget] = useState<MaintenanceSchedule | null>(null);
   const [historyTarget, setHistoryTarget] = useState<MaintenanceSchedule | null>(null);
+  const [historyDateFrom, setHistoryDateFrom] = useState("");
+  const [historyDateTo, setHistoryDateTo] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<{ table: string; id: string } | null>(null);
 
   const { data: assets = [] } = useQuery({
@@ -47,7 +49,7 @@ export default function WaterMaintenanceTab() {
     queryFn: async () => { const { data } = await supabase.from("water_emergency_tests").select("*").order("created_at", { ascending: false }).limit(50); return data || []; },
   });
 
-  const { data: maintenanceLogs = [], isLoading: isLoadingHistory } = useQuery({
+  const { data: maintenanceLogs = [], isLoading: isLoadingHistory, isError: isHistoryError, error: historyError } = useQuery({
     queryKey: ["water-maintenance-logs", historyTarget?.id],
     enabled: !!historyTarget,
     queryFn: async () => {
@@ -61,6 +63,15 @@ export default function WaterMaintenanceTab() {
       return data || [];
     },
   });
+  const isInvalidHistoryRange = !!historyDateFrom && !!historyDateTo && historyDateFrom > historyDateTo;
+  const filteredMaintenanceLogs = useMemo(
+    () => maintenanceLogs.filter((log) =>
+      !isInvalidHistoryRange &&
+      (!historyDateFrom || log.inspected_on >= historyDateFrom) &&
+      (!historyDateTo || log.inspected_on <= historyDateTo)
+    ),
+    [maintenanceLogs, historyDateFrom, historyDateTo, isInvalidHistoryRange],
+  );
 
   const addAsset = useMutation({
     mutationFn: async (fd: FormData) => {
@@ -189,6 +200,36 @@ export default function WaterMaintenanceTab() {
       "รายการถึงกำหนด",
     );
   };
+  const exportWaterAssets = () => {
+    exportToExcel(
+      assets.map((asset) => ({
+        "ชื่ออุปกรณ์": asset.name,
+        "หมายเลขเครื่อง": asset.serial_no || "-",
+        "วันติดตั้ง": asset.install_date || "-",
+        "อายุใช้งาน (ปี)": asset.lifespan_years ?? "-",
+        "สถานะ": asset.status === "active" ? "ปกติ" : asset.status === "broken" ? "ชำรุด" : asset.status === "waiting" ? "รอซ่อม" : asset.status,
+        "หมายเหตุ": asset.notes || "-",
+      })),
+      `water-assets-${today}`,
+      "ทะเบียนอุปกรณ์",
+    );
+    toast.success(`ส่งออกทะเบียนอุปกรณ์ ${assets.length} รายการแล้ว`);
+  };
+  const exportMaintenanceHistory = () => {
+    exportToExcel(
+      filteredMaintenanceLogs.map((log) => ({
+        "อุปกรณ์": log.asset_name || historyTarget?.water_assets?.name || "ไม่ระบุอุปกรณ์",
+        "งานบำรุงรักษา": log.task_name,
+        "วันที่ตรวจ": log.inspected_on,
+        "ผู้ตรวจ": log.inspector_name || "ผู้ใช้งาน",
+        "ผลตรวจ": log.result === "pass" ? "ผ่าน" : "ไม่ผ่าน",
+        "หมายเหตุ": log.notes || "-",
+      })),
+      `water-maintenance-history-${historyDateFrom || "all"}-${historyDateTo || "all"}`,
+      "ประวัติการตรวจ",
+    );
+    toast.success(`ส่งออกประวัติ ${filteredMaintenanceLogs.length} รายการแล้ว`);
+  };
 
   return (
     <div className="space-y-4">
@@ -207,7 +248,12 @@ export default function WaterMaintenanceTab() {
         <CardContent className="p-4 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-base font-bold text-slate-800 flex items-center gap-2"><Wrench className="h-5 w-5 text-blue-500" /> ทะเบียนอุปกรณ์</h3>
-            {isAdmin && <Button size="sm" className="rounded-2xl gap-1.5" onClick={() => setShowAssetForm(true)}><Plus className="h-4 w-4" /> เพิ่ม</Button>}
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" className="rounded-2xl gap-1.5" onClick={exportWaterAssets} disabled={assets.length === 0}>
+                <Download className="h-4 w-4" /> ส่งออก ({assets.length})
+              </Button>
+              {isAdmin && <Button size="sm" className="rounded-2xl gap-1.5" onClick={() => setShowAssetForm(true)}><Plus className="h-4 w-4" /> เพิ่ม</Button>}
+            </div>
           </div>
           <div className="space-y-2">
             {assets.map((a: any) => (
@@ -259,7 +305,11 @@ export default function WaterMaintenanceTab() {
                         <Button variant="outline" size="sm" className="h-7 rounded-xl px-2 text-xs" onClick={() => setInspectionTarget(s)} disabled={!user}>
                           <CheckCircle className="mr-1 h-3.5 w-3.5" /> บันทึกผลตรวจ
                         </Button>
-                        <Button variant="ghost" size="sm" className="h-7 rounded-xl px-2 text-xs" onClick={() => setHistoryTarget(s)}>
+                        <Button variant="ghost" size="sm" className="h-7 rounded-xl px-2 text-xs" onClick={() => {
+                          setHistoryDateFrom("");
+                          setHistoryDateTo("");
+                          setHistoryTarget(s);
+                        }}>
                           <Eye className="mr-1 h-3.5 w-3.5" /> ประวัติ
                         </Button>
                       </div>
@@ -388,13 +438,38 @@ export default function WaterMaintenanceTab() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!historyTarget} onOpenChange={(open) => !open && setHistoryTarget(null)}>
+      <Dialog open={!!historyTarget} onOpenChange={(open) => {
+        if (!open) {
+          setHistoryTarget(null);
+          setHistoryDateFrom("");
+          setHistoryDateTo("");
+        }
+      }}>
         <DialogContent className="rounded-3xl max-w-lg">
           <DialogHeader><DialogTitle>ประวัติการตรวจเช็ค</DialogTitle></DialogHeader>
           {historyTarget && <p className="text-sm text-muted-foreground">{historyTarget.water_assets?.name || "ไม่ระบุอุปกรณ์"} · {historyTarget.task_name}</p>}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label htmlFor="history-date-from">ตั้งแต่วันที่</Label>
+              <Input id="history-date-from" type="date" value={historyDateFrom} max={historyDateTo || undefined} onChange={(e) => setHistoryDateFrom(e.target.value)} />
+            </div>
+            <div>
+              <Label htmlFor="history-date-to">ถึงวันที่</Label>
+              <Input id="history-date-to" type="date" value={historyDateTo} min={historyDateFrom || undefined} onChange={(e) => setHistoryDateTo(e.target.value)} />
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">
+              {isInvalidHistoryRange ? "วันที่เริ่มต้นต้องไม่อยู่หลังวันที่สิ้นสุด" : `พบ ${filteredMaintenanceLogs.length} รายการ`}
+            </p>
+            <Button size="sm" variant="outline" className="rounded-2xl gap-1.5" onClick={exportMaintenanceHistory} disabled={isLoadingHistory || isHistoryError || filteredMaintenanceLogs.length === 0}>
+              <Download className="h-4 w-4" /> ส่งออก Excel
+            </Button>
+          </div>
           <div className="max-h-[60vh] space-y-2 overflow-y-auto">
             {isLoadingHistory && <p className="py-4 text-center text-sm text-muted-foreground">กำลังโหลดประวัติ...</p>}
-            {!isLoadingHistory && maintenanceLogs.map((log) => (
+            {isHistoryError && <p className="py-4 text-center text-sm text-destructive">โหลดประวัติไม่สำเร็จ: {historyError.message}</p>}
+            {!isLoadingHistory && !isHistoryError && filteredMaintenanceLogs.map((log) => (
               <div key={log.id} className="rounded-xl border bg-slate-50 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-sm font-semibold">{format(new Date(log.inspected_on), "d MMM yyyy", { locale: th })}</p>
@@ -406,7 +481,11 @@ export default function WaterMaintenanceTab() {
                 {log.notes && <p className="mt-1 whitespace-pre-wrap text-sm">{log.notes}</p>}
               </div>
             ))}
-            {!isLoadingHistory && maintenanceLogs.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">ยังไม่มีประวัติการตรวจเช็ค</p>}
+            {!isLoadingHistory && !isHistoryError && filteredMaintenanceLogs.length === 0 && (
+              <p className="py-4 text-center text-sm text-muted-foreground">
+                {maintenanceLogs.length === 0 ? "ยังไม่มีประวัติการตรวจเช็ค" : "ไม่พบประวัติในช่วงวันที่เลือก"}
+              </p>
+            )}
           </div>
         </DialogContent>
       </Dialog>
